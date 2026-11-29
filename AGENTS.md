@@ -1,108 +1,70 @@
 # Agent Instructions
 
-## Overview
+<Overview>
+`align` is a Go CLI for running Git operations across sibling repositories from
+a shared parent directory. It helps developers manage a collection of local
+repositories with one command.
+</Overview>
 
-`align` is a Go CLI tool that fans out `git` commands across every repository in
-a directory, letting a collection of repos be managed as a unit. Its interface
-mirrors `git` exactly — same flags, same arguments — but operates on all `.git`
-subdirectories at once. Example: `align push origin main` runs `git push origin
-main` in every repo under the current directory.
+<TechStack>
+- Go 1.26, as declared in `go.mod` and selected by CI.
+- `cobra` and `viper` provide the CLI and configuration integration.
+- `go-git` supplies SSH authentication; Git operations run through the Git CLI.
+- `go-github`, `oauth2`, and `x/time/rate` support GitHub API access.
+- `scribe` and `uiprogress` provide structured output and progress indicators.
+- `gopkg.in/yaml.v2` parses configuration; `testify` supports tests.
+- GitHub Actions runs CI; `golangci-lint` checks Go code; GoReleaser builds releases.
+</TechStack>
 
-## Tech Stack
-
-- **Go 1.26**
-- `cobra` — CLI framework
-- `go-git` — SSH auth plumbing only; all Git operations (including `clone`)
-  shell out to `exec git`
-- `scribe` — structured output / verbose logging
-- `uiprogress` — progress bars in non-verbose mode
-- `go-github` + `oauth2` + `rate` — GitHub API for clone and OAuth auth
-- `golang.org/x/crypto/ssh/knownhosts` — SSH host key verification
-- `gopkg.in/yaml.v2` — config file parsing
-- `testify` — test assertions
-
-## Build & Validate
-
+<BuildValidate>
 ```sh
 go fmt ./...
+```
+
+```sh
 go vet ./...
+```
+
+```sh
 go build ./...
+```
+
+```sh
 go test ./...
 ```
 
-CI also runs `golangci-lint`. Releases use `goreleaser` (see `forge.yaml`).
-The binary requires `ALIGN_CLIENT_ID` and `ALIGN_CLIENT_SECRET` set at build
-time for the GitHub OAuth flow.
-
-## Repository Layout
-
+```sh
+golangci-lint run
 ```
-main.go              Entry point — calls cmd.Execute()
-cmd/                 Cobra command definitions (one file per command)
-  config/            align config subcommand
-  remote/            align remote subcommands (add, remove, rename, set-url)
-  stash/             align stash subcommands (pop, drop, list)
-  concurrency/       Shared --concurrency flag, help text, and signal context
-client/              Business logic layer called by cmd/
-  client.go          Client struct, SSH auth, GitHub client construction
-  clienter.go        Clienter interface (used for testing)
-  dirs.go            GetDirs: discovers .git subdirs in a base path
-  context/           Request-scoped state (verbose flag, repo map, excludes)
-  fanout/            Shared bounded rolling worker pool (Job, Result, Run)
-  repos/             Per-repo git operations (fanOut pattern)
-    run.go           Default*Concurrency limits and fanOut wrapper
-    clone.go         CloneRepos: dedupes destinations, pooled `git clone`
-    status.go        StatusRepos: filters empty output, always verbose
-    diff.go          DiffRepos: DiffConfig for filtering
-  remotes/           Remote management operations
-    run.go           fanOut variant with per-directory args slice
-  testclient/        Fake client for cmd/ tests
-config/              Config file parsing (~/.align/config)
-vendor/              Vendored deps — never edit directly
-```
+</BuildValidate>
 
-## Architecture Notes
+<RepositoryLayout>
+| Directory | Purpose |
+| --- | --- |
+| `cmd/` | Cobra commands and command-specific packages. |
+| `client/` | GitHub integration and per-repository Git operations. |
+| `client/fanout/` | Bounded worker pool for concurrent Git jobs. |
+| `config/` | Read and write `~/.align/config`. |
+| `skills/align/` | Source agent guidance exported by the CLI. |
+</RepositoryLayout>
 
-- **`fanOut` is the core pattern.** Every standard git operation (including
-  clone and remote operations) builds `fanout.Job`s and runs them through
-  `fanout.Run`. Git aliases use the same pool with a limit of 1. Repository
-  failures do not abort execution — errors are joined after all attempts,
-  unless the operation is canceled.
-- **Concurrency:** default limits live in `repos` (`Default*Concurrency`) and
-  `remotes` (`DefaultConcurrency`). The invocation-scoped override uses
-  `ctxhelper.WithConcurrency` / `ctxhelper.Concurrency`, set by
-  `cmd/concurrency.Context`, which also derives a signal-aware context.
-  Workers own Git buffers; only the coordinator writes scribe output and
-  advances progress. Cancellation stops queued work and joins workers.
-- **Non-verbose vs verbose:** non-verbose writes a `uiprogress` bar to stdout
-  (not pipeable); verbose uses `scribe` for structured per-repo output. Always
-  pass `--verbose` / `-v` when running non-interactively or in scripts.
-- **Remote operations** accept `perDirArgs [][]string` and convert them into
-  per-job args instead of a shared `args []string`.
-- **Context package** (`client/context/`) carries the verbose flag, GitHub repo
-  map, and exclude list. Use `ctxhelper.WithVerbose` / `ctxhelper.Verbose`;
-  never pass verbose as an explicit parameter.
-- **Shared cmd/ package-level vars:** `tags` declared in `pull.go` reused by
-  fetch/push; `all`, `force`, `noColor` declared in push/diff; `short`,
-  `ignoreEmpty` declared in `diff.go` reused in status.
-- **SSH auth:** reads `~/.ssh/known_hosts` via `knownHostsCallback()`. Never use
-  `ssh.InsecureIgnoreHostKey()`. Supports both inline PEM (`private_key`) and
-  file path (`private_key_file`).
+<ArchitectureNotes>
+- Git operations, including clone, shell out to `git`; `go-git` is used only for SSH authentication.
+- Standard operations build jobs for `client/fanout`; it bounds concurrent processes, gathers output, and joins repository failures after other jobs finish. Cancellation stops queued work and cancels active Git processes.
+- Non-verbose output uses a progress bar; verbose output prints structured per-repository results. Use verbose mode for scripts.
+- `client/context/` carries invocation-scoped settings such as verbosity, exclusions, and concurrency.
+</ArchitectureNotes>
 
-## Key Conventions
+<KeyConventions>
+- Route new concurrent Git operations through `client/fanout`; keep operations with custom sequential output handling sequential.
+- Register Cobra commands and flags in `init()`; keep operational logic out of package initialization.
+- Wrap errors with lowercase context using `fmt.Errorf("method: operation: %w", err)`; omit the method segment in top-level functions.
+- Propagate cancellation through `context.Context`; do not start unmanaged goroutines.
+- Prefer explicit data over callbacks and guard clauses over nested control flow.
+- Handle errors explicitly; do not silently discard them with `_`.
+- Never edit `vendor/` directly; regenerate it with `go mod vendor`.
+</KeyConventions>
 
-- **Error wrapping:** `fmt.Errorf("methodName: operation: %w", err)` — lowercase,
-  no period. Top-level package functions omit the method segment.
-- **`init()` only** for cobra flag registration — no logic or side effects.
-- **No blank identifier:** use `for i := range` not `for i, _ := range`; never
-  silently discard errors with `_`.
-- **No callbacks:** prefer explicit data (e.g., `[][]string`) over function
-  arguments passed as callbacks.
-- **No nested control structures:** use early returns and guard clauses.
-- **Pooled fan-out:** all goroutines go through `client/fanout`; commands with
-  custom loops (status, diff, log, tag, remote list) stay
-  sequential. New fan-out commands register `--concurrency` via
-  `cmd/concurrency.AddFlag`.
-- **Vendor is read-only:** modify only via `go mod vendor`.
-- **After any Go change:** run `go fmt`, `go vet`, `go build ./...`,
-  `go test ./...` in that order before committing.
+<UpdateProtocol>
+When changes or conversations reveal durable repository-wide facts or conventions, propose the exact addition, update, or removal and classify it as a hard rule or guideline. Wait for explicit approval before editing this file, and remove stale guidance only within the approved scope.
+</UpdateProtocol>

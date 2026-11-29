@@ -1,38 +1,18 @@
 # Align
 
-[![GitHub Workflow Status (branch)](https://img.shields.io/github/actions/workflow/status/gomicro/align/build.yml?branch=main)](https://github.com/gomicro/align/actions?query=workflow%3ABuild)
-[![Go Reportcard](https://goreportcard.com/badge/github.com/gomicro/align)](https://goreportcard.com/report/github.com/gomicro/align)
-[![go.dev reference](https://img.shields.io/badge/go.dev-reference-007d9c?logo=go&logoColor=white)](https://pkg.go.dev/github.com/gomicro/align)
-[![License](https://img.shields.io/github/license/gomicro/align.svg)](https://github.com/gomicro/align/blob/master/LICENSE.md)
-[![Release](https://img.shields.io/github/release/gomicro/align.svg)](https://github.com/gomicro/align/releases/latest)
+[![Build](https://github.com/gomicro/align/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/gomicro/align/actions/workflows/build.yml?query=branch%3Amain)
+[![Go Reference](https://pkg.go.dev/badge/github.com/gomicro/align.svg)](https://pkg.go.dev/github.com/gomicro/align)
+[![Release](https://img.shields.io/github/v/release/gomicro/align)](https://github.com/gomicro/align/releases/latest)
+[![License](https://img.shields.io/github/license/gomicro/align)](LICENSE.md)
 
-Align is a CLI tool for running git operations across a directory of repositories at once with tab completion. Instead of managing each repo individually, you run a single `align` command and it fans out across every repo in the target directory.
+Align runs Git operations across multiple repositories from a single command.
 
-# Requirements
+## Primary Use Case
 
-Git must be installed and available on `$PATH`.
+When several sibling repositories need the same Git operation, run it once
+from their parent directory instead of repeating it in each repository.
 
-# Installation
+## Usage
 
-Download the latest release for your platform from the [releases page](https://github.com/gomicro/align/releases/latest).
-
-# Tab Completion
-
-Align provides shell completion for bash, zsh, fish, and PowerShell. Generate a completion script with:
-
-```
-align completion --shell <bash|zsh|fish|powershell>
-```
-
-Completion is context-aware — it queries the repos in the target directory at completion time to suggest relevant branch names, tag names, and remote names rather than offering static completions.
-
-Global and system Git alias names are also completed dynamically. Regenerate your
-completion script after upgrading to pick up changes to completion support.
-
-# Versioning
-
-The tool will be versioned in accordance with [Semver 2.0.0](http://semver.org). See the [releases](https://github.com/gomicro/align/releases) section for the latest version. Until version 1.0.0 the tool is considered to be unstable.
-
-# License
-
-See [LICENSE.md](./LICENSE.md) for more information.
+Git must be installed and available on `PATH`. Run `align --help` for supported
+commands and options.
